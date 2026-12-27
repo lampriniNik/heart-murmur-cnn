@@ -40,6 +40,18 @@ Most murmurs happen in systole. Without that sound the network falls close to gu
 
 ## How it works
 
+```mermaid
+flowchart LR
+    A["Log-mel spectrogram<br/>1 × 64 × 200"] --> B["Block 1<br/>16 × 32 × 100"]
+    B --> C["Block 2<br/>32 × 16 × 50"]
+    C --> D["Block 3<br/>64 × 8 × 25"]
+    D --> E["Block 4<br/>128 × 4 × 12"]
+    E --> F["Global average pooling<br/>128"]
+    F --> G["Dropout + linear<br/>murmur score"]
+```
+
+Sizes are channels × mel bands × time frames. Each block is two rounds of 3 × 3 convolution, batch norm and ReLU, then one max pooling that halves the picture.
+
 1. **Split by person.** 70% train, 15% validation, 15% test. Some people were recorded twice under different IDs, and those stay together.
 2. **Label by recording.** A murmur is often audible at only some of the positions on the chest, so a recording counts as positive only where it was heard.
 3. **Spectrograms.** Log-mel, 64 bands from 25 to 800 Hz, scaled per recording so that a single loud click does not matter.
