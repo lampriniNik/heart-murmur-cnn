@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Can you hear a heart murmur?</title>
+<meta name="description" content="Listen to real heart sounds, make your call, then see what a small neural network heard.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rethink+Sans:wght@400..800&display=swap" rel="stylesheet">
+<style>
+:root {
+  --page: #ffffff; --paper: #fdeced; --grid: #f3c3c8; --ink: #2b1d3a;
+  --soft: #665a72; --evidence: #1746d1; --line: #d9d3de;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 400 1.0625rem/1.55 "Rethink Sans", system-ui, sans-serif; }
+main, footer { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+h1 { font-size: clamp(2.1rem, 6vw, 3.9rem); line-height: 1.02; letter-spacing: -.035em; font-weight: 750; margin: 48px 0 12px; }
+h2 { font-size: 1.6rem; line-height: 1.15; letter-spacing: -.02em; font-weight: 700; margin: 0 0 12px; }
+p { margin: 0 0 14px; max-width: 64ch; }
+a { color: var(--evidence); text-underline-offset: 3px; }
+.intro { font-size: 1.2rem; color: var(--soft); max-width: 54ch; margin-bottom: 28px; }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 3px solid var(--evidence); outline-offset: 2px; }
+
+#picker { display: flex; gap: 4px; margin: 0; padding: 0; }
+#picker button { flex: 1; min-width: 0; min-height: 44px; border: 0; border-radius: 6px 6px 0 0; background: #f3f0f5; font-weight: 650; font-variant-numeric: tabular-nums; }
+#picker button[aria-pressed="true"] { background: var(--paper); box-shadow: inset 0 3px 0 var(--ink); }
+#picker .right::after { content: " ✓"; }
+#picker .wrong::after { content: " ✗"; }
+
+.scope { background: var(--paper); padding: 16px; }
+.scope canvas { display: block; width: 100%; height: auto; touch-action: none; cursor: pointer; }
+.under { display: grid; grid-template-columns: auto 1fr; gap: 20px 36px; padding: 20px 0 0; align-items: start; }
+.controls { display: flex; gap: 10px; flex-wrap: wrap; }
+.controls button, .guess button, #next { min-height: 48px; padding: 0 20px; border-radius: 6px; border: 2px solid var(--ink); background: none; font-weight: 650; }
+#play, #next { background: var(--ink); color: #fff; }
+#play { min-width: 104px; }
+.guess { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.guess span { font-weight: 650; font-size: 1.15rem; margin-right: 6px; }
+.guess button:hover, #slow:hover { background: var(--paper); }
+#slow[aria-pressed="true"] { background: var(--paper); }
+#answer { min-height: 210px; }
+#answer h2 { margin-bottom: 6px; }
+.scale { position: relative; height: 62px; margin: 22px 12px 12px; max-width: 520px; font-size: .9rem; font-variant-numeric: tabular-nums; }
+.scale .bar { position: absolute; left: 0; right: 0; top: 10px; height: 4px; background: var(--line); }
+.scale .limit { position: absolute; top: 0; height: 24px; border-left: 2px solid var(--ink); }
+.scale .limit span { position: absolute; top: 27px; left: -2px; white-space: nowrap; color: var(--soft); }
+.scale .dot { position: absolute; top: 2px; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%; background: var(--evidence); }
+.note { color: var(--soft); font-size: .95rem; }
+.about { display: grid; grid-template-columns: 1fr 1fr; gap: 48px 64px; margin: 72px 0; padding-top: 48px; border-top: 1px solid var(--line); }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; margin: 6px 0 14px; }
+td, th { text-align: left; padding: 9px 0; border-bottom: 1px solid var(--line); font-weight: 400; }
+td:last-child, th:last-child { text-align: right; padding-left: 16px; }
+thead th { color: var(--soft); font-size: .95rem; }
+.key td, .key th { font-weight: 700; }
+footer { padding-bottom: 56px; color: var(--soft); font-size: .95rem; }
+@media (max-width: 760px) {
+  main, footer { padding: 0 16px; }
+  h1 { margin-top: 32px; }
+  .scope { margin: 0 -16px; padding: 12px 10px; }
+  #picker button { padding: 0; font-size: .95rem; }
+  .under, .about { grid-template-columns: 1fr; }
+  .guess span { width: 100%; }
+}
+</style>
+</head>
+<body>
+<main>
+  <h1>Can you hear a heart&nbsp;murmur?</h1>
+  <p class="intro">Eight real heart recordings the network never trained on. Listen, make your call, then see what it heard. Headphones help, because heart sounds are very low.</p>
+
+  <div id="picker" role="group" aria-label="Recordings"></div>
+  <div class="scope"><canvas id="scope" role="img" aria-label="Waveform and spectrogram of the recording"></canvas></div>
+
+  <div class="under">
+    <div class="controls">
+      <button id="play">Play</button>
+      <button id="slow" aria-pressed="false">Half speed</button>
+    </div>
+    <div id="answer" aria-live="polite"></div>
+  </div>
+
+  <div class="about">
+    <section>
+      <h2>Does it hear the murmur, or something else?</h2>
+      <p>A network can score well for the wrong reason, such as background noise. So I replaced the sound of every systole, where most murmurs live, with sound from the resting phase of the same heart, and scored the recordings again.</p>
+      <table>
+        <thead><tr><th>Validation recordings</th><th>AUROC</th></tr></thead>
+        <tbody>
+          <tr><th>Unchanged</th><td>0.97</td></tr>
+          <tr class="key"><th>Systole replaced</th><td>0.54</td></tr>
+          <tr><th>Same edit during diastole</th><td>0.97</td></tr>
+        </tbody>
+      </table>
+      <p>Without systole it is close to guessing, which is 0.50. This check used one of the five networks.</p>
+    </section>
+    <section>
+      <h2>How good is it?</h2>
+      <table><tbody id="results"></tbody></table>
+      <p>About half of its alarms are false. Nearly all recordings come from children in one region of Brazil, and unclear cases were left out. This is a student project, not a medical device.</p>
+      <h2 style="margin-top:32px">How it works</h2>
+      <p>Each recording becomes a spectrogram, a picture of its frequencies over time. Five small convolutional networks score it and the average decides. <a href="https://github.com/lampriniNik/heart-murmur-cnn">Read the code</a>.</p>
+    </section>
+  </div>
+</main>
+<footer>
+  <p>Made by Lamprini Nikitaki. Sounds: excerpts, filtered and level-adjusted, from <a href="https://doi.org/10.13026/tshs-mw03">The CirCor DigiScope Phonocardiogram Dataset 1.0.3</a> by Oliveira et al., PhysioNet, under the <a href="https://opendatacommons.org/licenses/by/1-0/">Open Data Commons Attribution License</a>.</p>
+</footer>
+
+<script src="demo.js"></script>
+<script>
+const D = window.DEMO, $ = id => document.getElementById(id);
+const canvas = $("scope"), ctx = canvas.getContext("2d");
+const INK = [43, 29, 58], BLUE = [23, 70, 209];
+const PLACES = { AV: "aortic", PV: "pulmonary", TV: "tricuspid", MV: "mitral" };
+const audio = new Audio();
+audio.preload = "auto";
+let current = 0, layer = null, width = 0, height = 0, box = null;
+const guesses = {};
+
+const decode = text => Uint8Array.from(atob(text), c => c.charCodeAt(0));
+
+// Values become ink density on transparent ground, so the chart paper shows through.
+function picture(values, [r, g, b], power) {
+  const c = document.createElement("canvas");
+  c.width = D.frames; c.height = D.mels;
+  const x = c.getContext("2d"), image = x.createImageData(D.frames, D.mels);
+  for (let m = 0; m < D.mels; m++) for (let t = 0; t < D.frames; t++) {
+    const k = 4 * ((D.mels - 1 - m) * D.frames + t);
+    image.data.set([r, g, b, 255 * Math.pow(values[m * D.frames + t] / 255, power)], k);
+  }
+  x.putImageData(image, 0, 0);
+  return c;
+}
+
+const hzToRow = hz => {
+  const mel = f => 2595 * Math.log10(1 + f / 700);
+  return (mel(hz) - mel(25)) / (mel(800) - mel(25));
+};
+
+// Draws everything except the moving line, once per recording and size.
+function drawLayer() {
+  const item = D.recordings[current], open = current in guesses, ratio = window.devicePixelRatio || 1;
+  width = canvas.parentElement.clientWidth - 2 * parseFloat(getComputedStyle(canvas.parentElement).paddingLeft);
+  const small = width < 600, waveH = small ? 70 : 110, specH = small ? 150 : 210, gap = 26, foot = 24;
+  height = waveH + gap + specH + gap + (open ? specH + gap : 0) + foot - 6;
+  box = { left: small ? 0 : 58, right: width };
+  canvas.width = width * ratio; canvas.height = height * ratio;
+  layer = document.createElement("canvas");
+  layer.width = canvas.width; layer.height = canvas.height;
+  const x = layer.getContext("2d");
+  x.scale(ratio, ratio);
+  x.font = `${small ? 12 : 13}px "Rethink Sans", system-ui, sans-serif`;
+  const w = box.right - box.left, at = s => box.left + s / D.seconds * w;
+
+  // chart paper: one square is 0.2 s
+  x.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue("--grid");
+  const step = w / D.seconds / 5, bottom = height - foot;
+  for (let i = 0; i <= D.seconds * 5; i++) {
+    x.lineWidth = i % 5 ? .4 : 1;
+    x.beginPath(); x.moveTo(box.left + i * step, 0); x.lineTo(box.left + i * step, bottom); x.stroke();
+  }
+  for (let y = 0; y <= bottom; y += step) {
+    x.lineWidth = .4;
+    x.beginPath(); x.moveTo(box.left, y); x.lineTo(box.right, y); x.stroke();
+  }
+
+  x.fillStyle = `rgb(${INK})`;
+  const wave = item.wave, n = wave.length / 2, mid = waveH / 2;
+  x.beginPath();
+  for (let i = 0; i < n; i++) x.lineTo(box.left + (i + .5) / n * w, mid - wave[2 * i + 1] * mid);
+  for (let i = n - 1; i >= 0; i--) x.lineTo(box.left + (i + .5) / n * w, mid - wave[2 * i] * mid + .8);
+  x.fill();
+
+  const caption = (text, y) => { x.fillStyle = `rgb(${INK})`; x.textAlign = "left"; x.fillText(text, box.left, y); };
+  const axis = top => {
+    if (small) return;
+    x.fillStyle = `rgb(${INK})`; x.textAlign = "right";
+    for (const hz of [100, 200, 400, 800]) x.fillText(`${hz} Hz`, box.left - 8, top + (1 - hzToRow(hz)) * specH + (hz === 800 ? 10 : 4));
+  };
+  let top = waveH + gap;
+  caption("Frequencies over time", top - 8);
+  x.drawImage(picture(decode(item.spectrogram), INK, 1.5), box.left, top, w, specH);
+  axis(top);
+  if (open) {
+    top += specH + gap;
+    caption(small ? "Sound that raised the score, in blue" : "Sound that raised the network’s score, in blue. Bars mark systole.", top - 8);
+    x.globalAlpha = .28;
+    x.drawImage(picture(decode(item.spectrogram), INK, 1.5), box.left, top, w, specH);
+    x.globalAlpha = 1;
+    x.drawImage(picture(decode(item.evidence), BLUE, .8), box.left, top, w, specH);
+    axis(top);
+    x.fillStyle = `rgb(${INK})`;
+    for (let t = 0; t < D.frames; t++) if (item.phases[t] === "2") x.fillRect(box.left + t / D.frames * w, top + specH + 3, w / D.frames + .5, 5);
+  }
+  x.fillStyle = `rgb(${INK})`;
+  for (let s = 0; s <= D.seconds; s += 2) {
+    x.textAlign = s === 0 ? "left" : s === D.seconds ? "right" : "center";
+    x.fillText(`${s} s`, at(s), height - 4);
+  }
+  drawLine();
+}
+
+function drawLine() {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(layer, 0, 0);
+  ctx.scale(canvas.width / width, canvas.width / width);
+  const x = box.left + Math.min(audio.currentTime / D.seconds, 1) * (box.right - box.left);
+  ctx.fillStyle = "#c21f3a";
+  ctx.fillRect(Math.min(x, box.right - 2), 0, 2, height - 24);
+}
+
+function tick() { drawLine(); if (!audio.paused) requestAnimationFrame(tick); }
+
+function drawPicker() {
+  $("picker").replaceChildren(...D.recordings.map((item, i) => {
+    const b = document.createElement("button");
+    b.textContent = i + 1;
+    b.setAttribute("aria-pressed", i === current);
+    let state = "";
+    if (i in guesses) { state = guesses[i] === item.murmur ? "right" : "wrong"; b.className = state; }
+    b.setAttribute("aria-label", `Recording ${i + 1}${state ? `, your call was ${state}` : ""}`);
+    b.onclick = () => choose(i);
+    return b;
+  }));
+}
+
+function drawAnswer() {
+  const item = D.recordings[current], place = PLACES[item.location];
+  if (!(current in guesses)) {
+    $("answer").innerHTML = `<div class="guess"><span>What do you hear?</span><button data-g="1">Murmur</button><button data-g="0">No murmur</button></div>
+      <p class="note" style="margin-top:16px">A healthy heart goes “lub-dub” with quiet in between. A murmur is a whoosh that comes back with every beat. Breathing and rubbing whoosh too, but at their own pace.</p>`;
+    $("answer").querySelectorAll("button").forEach(b => b.onclick = () => {
+      guesses[current] = b.dataset.g === "1";
+      drawPicker(); drawAnswer(); drawLayer();
+    });
+    return;
+  }
+  const alarm = item.score >= D.threshold, you = guesses[current] === item.murmur, net = alarm === item.murmur;
+  const verdict = you && net ? "You and the network both got it right." : you ? "You got it right, the network did not."
+    : net ? "The network got it right, you did not." : "It fooled you both.";
+  const done = Object.keys(guesses).length, total = D.recordings.length;
+  const yours = D.recordings.filter((r, i) => i in guesses && guesses[i] === r.murmur).length;
+  const nets = D.recordings.filter((r, i) => i in guesses && (r.score >= D.threshold) === r.murmur).length;
+  $("answer").innerHTML = `<h2>${item.murmur ? "There is a murmur." : "There is no murmur."}</h2><p>${verdict}</p>
+    <div class="scale"><div class="bar"></div>
+      <div class="limit" style="left:${100 * D.threshold}%"><span>calls it a murmur from ${D.threshold.toFixed(2)}</span></div>
+      <div class="dot" style="left:${100 * item.score}%"></div></div>
+    <p>The network’s score is <strong>${item.score.toFixed(2)}</strong>, so it said ${alarm ? "murmur" : "no murmur"}.</p>
+    <p class="note">${item.age === "Unknown" ? "Age not recorded" : item.age}${place ? `, recorded at the ${place} valve position` : ""}. File ${item.source}. The score covers the whole recording, not only this excerpt.</p>
+    <p>${done === total ? "Final result" : "So far"}: you ${yours} of ${done}, network ${nets} of ${done}.</p>
+    ${done < total ? '<button id="next">Next recording</button>' : ""}`;
+  if (done < total) $("next").onclick = () => {
+    let i = current;
+    do i = (i + 1) % total; while (i in guesses);
+    choose(i);
+    $("play").focus({ preventScroll: true });
+    $("picker").scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  };
+}
+
+function choose(i) {
+  audio.pause();
+  current = i;
+  audio.src = D.recordings[i].audio;
+  audio.playbackRate = audio.defaultPlaybackRate = $("slow").getAttribute("aria-pressed") === "true" ? .5 : 1;
+  drawPicker(); drawAnswer(); drawLayer();
+}
+
+$("play").onclick = () => audio.paused ? audio.play().catch(() => { $("play").textContent = "Can’t play"; }) : audio.pause();
+audio.onplay = () => { $("play").textContent = "Pause"; tick(); };
+audio.onpause = audio.onended = () => { $("play").textContent = "Play"; drawLine(); };
+audio.onseeked = drawLine;
+$("slow").onclick = () => {
+  const on = $("slow").getAttribute("aria-pressed") !== "true";
+  $("slow").setAttribute("aria-pressed", on);
+  audio.playbackRate = audio.defaultPlaybackRate = on ? .5 : 1;
+};
+const seek = e => {
+  const x = e.clientX - canvas.getBoundingClientRect().left;
+  audio.currentTime = Math.max(0, Math.min(1, (x - box.left) / (box.right - box.left))) * D.seconds;
+  drawLine();
+};
+canvas.onpointerdown = e => { canvas.setPointerCapture(e.pointerId); seek(e); };
+canvas.onpointermove = e => { if (e.buttons) seek(e); };
+addEventListener("resize", () => { if (D) drawLayer(); });
+
+if (!D) {
+  document.querySelector(".scope").textContent = "The recordings are missing. Run python src/export_demo.py to create docs/demo.js.";
+  document.querySelector(".under").hidden = true;
+} else {
+  const t = D.test;
+  $("results").innerHTML = [["Test patients", t.patients], ["Murmurs found", `${t.found} of ${t.murmurs}`],
+    ["False alarms", `${t.falseAlarms} of ${t.patients - t.murmurs}`], ["AUROC", t.auroc.toFixed(2)]]
+    .map(([a, b]) => `<tr><th>${a}</th><td>${b}</td></tr>`).join("");
+  choose(0);
+  document.fonts.ready.then(drawLayer);
+}
+</script>
+</body>
+</html>
