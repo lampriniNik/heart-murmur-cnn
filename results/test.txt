@@ -1,0 +1,25 @@
+test: 134 patients, 28 with a murmur
+
+model       AUPRC  AUROC  sensitivity  specificity  false alarms
+baseline    0.867  0.929        0.857        0.736            28
+seed1       0.889  0.944        0.964        0.651            37
+seed2       0.868  0.929        0.821        0.783            23
+seed3       0.878  0.933        0.893        0.717            30
+seed4       0.844  0.906        0.786        0.811            20
+ensemble    0.870  0.932        0.857        0.783            23
+
+Ensemble, 95% intervals (threshold 0.269)
+AUPRC        0.767 - 0.952
+AUROC        0.874 - 0.978
+sensitivity  0.714 - 0.971
+specificity  0.701 - 0.857
+
+Missed patients: 68279 (0.11), 50161 (0.14), 50129 (0.19), 68204 (0.24)
+
+False alarms by age, patients without a murmur
+            patients  false_alarms  rate
+age                                     
+Adolescent         9             2  0.22
+Child             74            13  0.18
+Infant            12             5  0.42
+Unknown           11             3  0.27

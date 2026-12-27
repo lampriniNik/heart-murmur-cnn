@@ -1,0 +1,7 @@
+428 recordings, 74 with a murmur. Random guessing: AUPRC 0.173
+
+version               AUPRC  AUROC   mean logit: murmur  no murmur
+original              0.920  0.971                3.19      -4.77
+systole removed       0.306  0.541               -4.23      -4.73
+control: diastole     0.923  0.971                3.38      -4.47
+control: systole      0.854  0.916                2.21      -4.15
