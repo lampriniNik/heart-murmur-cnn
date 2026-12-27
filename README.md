@@ -4,9 +4,6 @@ A small neural network that listens to heart recordings and flags murmurs, with 
 
 **[Try the demo](https://lamprininik.github.io/heart-murmur-cnn/)**: listen to eight real recordings, make your call, then see what the network heard.
 
-[![The demo page](docs/preview.png)](https://lamprininik.github.io/heart-murmur-cnn/)
-
-
 ## What a murmur looks like
 
 | Murmur | No murmur |
